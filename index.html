@@ -432,7 +432,7 @@ function foPills(group,year){
   return ["futures","options"].filter(type=>type in group).map(type=>{
     const volume=group[type], hasVolume=typeof volume==="number";
     const name=type==="futures"?"Futures":"Options";
-    const detail=hasVolume?`${fmtVol(volume)} contracts traded${year?` in ${year}`:""}`:"annual volume unavailable";
+    const detail=hasVolume?`${volume.toLocaleString("en-US")} contracts traded${year?` in ${year}`:""}`:"annual volume unavailable";
     return `<span class="fo${hasVolume?"":" nv"}" title="${name}: ${esc(detail)}">${name[0]}</span>`;
   }).join("");
 }
@@ -462,9 +462,16 @@ function instDetail(c){
   const t=instruments[c.id]; if(!t)return "";
   const cells=ICASH.filter(([k])=>icount(t,k)!=null).map(([k,n])=>{const x=t.counts[k]; return `<div><span class="label">${esc(n)}</span><div class="v">${x.count.toLocaleString("en-US")}</div>${x.note?`<div class="dim" style="font-size:11px">${esc(x.note)}</div>`:""}<div class="dim" style="font-size:11px">${esc(x.as_of||t.as_of||"")}${x.source?" · "+esc(x.source):""}</div></div>`;});
   for(const e of t.extra||[])cells.push(`<div><span class="label">${esc(e.label)}</span><div class="v">${typeof e.count==="number"?e.count.toLocaleString("en-US"):"—"}</div><div class="dim" style="font-size:11px">${esc(e.as_of||"")}${e.source?" · "+esc(e.source):""}</div></div>`);
-  const der=IDER.filter(([k])=>t.derivatives?.[k]).map(([k,n])=>`${esc(n)} ${foPills(t.derivatives[k],t.derivatives_as_of)}`).join(" &nbsp; ");
+  const derivatives=IDER.filter(([k])=>t.derivatives?.[k]);
+  const volumeRows=derivatives.filter(([k])=>Object.values(t.derivatives[k]).some(v=>typeof v==="number"));
+  const volumeCell=v=>typeof v==="number"?v.toLocaleString("en-US"):v===null?"Unavailable":"—";
+  const der=derivatives.filter(([k])=>!volumeRows.some(([key])=>key===k)).map(([k,n])=>`${esc(n)} ${foPills(t.derivatives[k],t.derivatives_as_of)}`).join(" &nbsp; ");
   return `<div><div class="label" style="margin-bottom:6px">Instruments traded</div>${cells.length?`<div class="igrid">${cells.join("")}</div>`:""}
-    ${der?`<div class="note" style="margin-top:6px">Derivative asset classes traded: ${der}</div>`:""}
+    ${volumeRows.length?`<div class="mini"><div class="label">Derivative trading volume${t.derivatives_as_of?` in ${esc(t.derivatives_as_of)}`:""} (contracts)</div>
+      <table><thead><tr><th>Asset class</th><th>Futures</th><th>Options</th></tr></thead><tbody>
+      ${volumeRows.map(([k,n])=>`<tr><th scope="row">${esc(n)}</th><td>${volumeCell(t.derivatives[k].futures)}</td><td>${volumeCell(t.derivatives[k].options)}</td></tr>`).join("")}
+      </tbody></table></div>`:""}
+    ${der?`<div class="note" style="margin-top:6px">Derivative asset classes without volume figures · ${der}</div>`:""}
     ${t.note?`<div class="note">${esc(t.note)}</div>`:""}
     ${(t.sources||[]).length?`<div class="note">Sources: ${t.sources.map(s=>s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title||"link")}</a>`:esc(s.title||"")).join(" · ")}</div>`:""}</div>`;
 }
