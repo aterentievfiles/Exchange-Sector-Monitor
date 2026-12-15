@@ -19,7 +19,7 @@ REQUIRED = ["companies", "news", "events", "series", "tech", "mix"]
 OPTIONAL = ["story", "volumes", "calendar", "instruments"]
 ICLASS = {"listed_companies", "etfs", "funds", "reits", "bonds", "structured"}
 DCLASS = {"equity", "rates", "fx", "commodity", "other"}
-PAGE_MARKERS = ["<title>Exchange Sector Monitor</title>", 'claude?.use?.("db")', 'fetch("data.json"']
+PAGE_MARKERS = ["<title>Exchange Sector Monitor</title>", 'fetch("data.json"']
 
 errors, warnings = [], []
 err = lambda m: errors.append(m)

@@ -1,6 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Exchange Sector Monitor</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: a market-desk ledger — status strip of trading sessions on top, then a two-pane desk: news tape (left) and coverage register (right); stacks to one column on phones. */
@@ -209,7 +208,7 @@ th.srt[aria-sort]{color:var(--ink)}
       <h1>Exchange Sector <span>Monitor</span></h1>
       <p class="sub">News, results and operating data on exchange groups, post-trade infrastructure and market-data providers. Updated every weekday morning (Moscow time).</p>
     </div>
-    <div class="runinfo" id="runinfo">Waiting for the first update run…</div>
+    <div class="runinfo" id="runinfo">Loading update details…</div>
   </header>
 
   <div>
@@ -217,7 +216,7 @@ th.srt[aria-sort]{color:var(--ink)}
     <div class="sessions" id="sessions"></div>
   </div>
 
-  <p class="status" id="status" hidden></p>
+  <p class="status" id="status" role="status" hidden></p>
 
   <div class="desk">
     <section aria-labelledby="newsh">
@@ -749,39 +748,33 @@ const refreshDetail=()=>{if(pendingCo&&cos[pendingCo]){const k=pendingCo;pending
 
 (async()=>{
   const st=$("status");
-  const timer=setTimeout(()=>{st.textContent="The data store isn't answering yet. What you see may be out of date.";st.hidden=false;},10000);
-  const db=await window.claude?.use?.("db");
-  if(!db){clearTimeout(timer);
-    try{
-      const r=await fetch("data.json",{cache:"no-cache"}); if(!r.ok)throw new Error(r.status);
-      const S=await r.json(); const ent=o=>Object.entries(o||{});
-      cos={};ent(S.companies).forEach(([k,v])=>{cos[k]={id:k,...v};});
-      const byDate=(a,b)=>(b.date||"").localeCompare(a.date||"");
-      news=ent(S.news).map(([k,v])=>({id:k,...v})).sort(byDate);
-      events=ent(S.events).map(([k,v])=>({id:k,...v})).sort(byDate);
-      series=S.series||{}; tech=S.tech||{}; mix=S.mix||{}; story=S.story||{}; volumes=S.volumes||{}; fx=S.fx||{}; instruments=S.instruments||{};
-      cal=ent(S.calendar).map(([k,v])=>({id:k,...v})).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
-      const v=S.status||{};
-      $("runinfo").innerHTML=`Last update <b>${esc(v.last_run||"—")}</b><br>${esc(v.items_added??0)} new items · ${esc(v.note||"")}`;
-      st.textContent=`Read-only snapshot (as of ${S.exported_at||v.last_run||"the last update"}). Sign in to claude.ai for the live view.`;st.hidden=false;
-      refreshDetail();
-    }catch(e){st.textContent="Sign in to claude.ai to see the collected data.";st.hidden=false;}
-    return;}
-  const done=s=>{if(!s.metadata.fromCache){clearTimeout(timer);st.hidden=true;}};
-  const fail=()=>{clearTimeout(timer);st.textContent="The data couldn't be loaded. Reopen the page to try again.";st.hidden=false;};
-  db.collection("companies").onSnapshot(s=>{cos={};s.docs.forEach(d=>{cos[d.id]={id:d.id,...d.data()};});refreshDetail();done(s);},fail);
-  db.collection("news").orderBy("date","desc").limit(1000).onSnapshot(s=>{news=s.docs.map(d=>({id:d.id,...d.data()}));if(mode==="news")renderFeed();done(s);},fail);
-  db.collection("events").orderBy("date","desc").limit(1000).onSnapshot(s=>{events=s.docs.map(d=>({id:d.id,...d.data()}));if(mode==="timeline")renderTimeline();if(selCo)refreshDetail();},()=>{});
-  const upd=(...m)=>{if(selCo)refreshDetail();else if(m.includes(mode))render();};
-  db.collection("series").onSnapshot(s=>{series={};s.docs.forEach(d=>{series[d.id]=d.data();});upd("peers");},()=>{});
-  db.collection("volumes").onSnapshot(s=>{volumes={};s.docs.forEach(d=>{volumes[d.id]=d.data();});upd("peers");},()=>{});
-  db.collection("instruments").onSnapshot(s=>{instruments={};s.docs.forEach(d=>{instruments[d.id]=d.data();});upd("instruments");},()=>{});
-  db.collection("calendar").orderBy("date","asc").limit(1000).onSnapshot(s=>{cal=s.docs.map(d=>({id:d.id,...d.data()}));upd("calendar");},()=>{});
-  db.doc("meta/fx").onSnapshot(s=>{fx=s.exists?s.data():{};renderReg();upd("peers");},()=>{});
-  db.collection("tech").onSnapshot(s=>{tech={};s.docs.forEach(d=>{tech[d.id]=d.data();});if(mode==="tech")renderTech();if(selCo)refreshDetail();},()=>{});
-  db.collection("mix").onSnapshot(s=>{mix={};s.docs.forEach(d=>{mix[d.id]=d.data();});upd("models","stories","peers");},()=>{});
-  db.collection("story").onSnapshot(s=>{story={};s.docs.forEach(d=>{story[d.id]=d.data();});if(mode==="stories")renderStories();if(selCo)refreshDetail();},()=>{});
-  db.doc("meta/status").onSnapshot(s=>{if(!s.exists)return;const v=s.data();$("runinfo").innerHTML=`Last update <b>${esc(v.last_run||"—")}</b><br>${esc(v.items_added??0)} new items · ${esc(v.note||"")}`;},()=>{});
+  const timer=setTimeout(()=>{
+    st.textContent="The monitor data is taking longer than usual to load.";
+    st.hidden=false;
+  },10000);
+  try{
+    const r=await fetch("data.json",{cache:"no-cache"});
+    if(!r.ok)throw new Error(r.status);
+    const S=await r.json();
+    const ent=o=>Object.entries(o||{});
+    cos={};ent(S.companies).forEach(([k,v])=>{cos[k]={id:k,...v};});
+    const byDate=(a,b)=>(b.date||"").localeCompare(a.date||"");
+    news=ent(S.news).map(([k,v])=>({id:k,...v})).sort(byDate);
+    events=ent(S.events).map(([k,v])=>({id:k,...v})).sort(byDate);
+    series=S.series||{}; tech=S.tech||{}; mix=S.mix||{}; story=S.story||{}; volumes=S.volumes||{}; fx=S.fx||{}; instruments=S.instruments||{};
+    cal=ent(S.calendar).map(([k,v])=>({id:k,...v})).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+    refreshDetail();
+    const {items_added,note}=S.status||{};
+    const count=items_added??0;
+    $("runinfo").innerHTML=`Data updated <b>${esc(S.exported_at||"—")}</b><br>${esc(count)} new ${count===1?"item":"items"}${note?` · ${esc(note)}`:""}`;
+    st.hidden=true;
+  }catch(e){
+    $("runinfo").textContent="Update details unavailable";
+    st.textContent="The monitor data could not be loaded. Reload the page to try again.";
+    st.hidden=false;
+  }finally{
+    clearTimeout(timer);
+  }
 })();
 })();
 </script>
