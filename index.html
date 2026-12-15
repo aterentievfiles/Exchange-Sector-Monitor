@@ -427,7 +427,15 @@ const ICASH=[["listed_companies","Listed companies"],["etfs","ETFs & ETPs"],["fu
 const IDER=[["equity","Equity"],["rates","Rates"],["fx","FX"],["commodity","Commodities"],["other","Other"]];
 const icount=(t,k)=>{const v=t?.counts?.[k]?.count; return typeof v==="number"?v:null;};
 const dVol=(g)=>g?Object.values(g).reduce((a,v)=>a+(typeof v==="number"?v:0),0):0;
-function foPills(g){ if(!g)return '<span class="dim">—</span>'; return ["futures","options"].filter(t=>t in g).map(t=>{const v=g[t]; return `<span class="fo${typeof v==="number"?"":" nv"}" title="${t==="futures"?"Futures":"Options"}${typeof v==="number"?": "+fmtVol(v)+" contracts traded in 2025":": traded (volume not reported)"}">${t==="futures"?"F":"O"}</span>`;}).join(""); }
+function foPills(group,year){
+  if(!group)return '<span class="dim">—</span>';
+  return ["futures","options"].filter(type=>type in group).map(type=>{
+    const volume=group[type], hasVolume=typeof volume==="number";
+    const name=type==="futures"?"Futures":"Options";
+    const detail=hasVolume?`${fmtVol(volume)} contracts traded${year?` in ${year}`:""}`:"annual volume unavailable";
+    return `<span class="fo${hasVolume?"":" nv"}" title="${name}: ${esc(detail)}">${name[0]}</span>`;
+  }).join("");
+}
 function renderInstruments(){
   const q=$("q").value.trim().toLowerCase(), seg=$("seg").value;
   const arr=Object.values(cos).filter(c=>instruments[c.id]&&(!seg||c.segment===seg)&&(!q||((c.name||"")+" "+(c.short||"")).toLowerCase().includes(q)));
@@ -439,10 +447,10 @@ function renderInstruments(){
   const mx={}; for(const [k] of ICASH)mx[k]=Math.max(1,...arr.map(c=>icount(instruments[c.id],k)||0));
   const shade=(v,k)=>{ if(!v)return ""; const t=Math.log10(v+1)/Math.log10(mx[k]+1); return ` style="background:color-mix(in srgb,var(--accent) ${Math.round(6+t*34)}%,transparent)"`; };
   const th=(k,n,cls="")=>`<th class="srt${cls}" data-k="${k}" tabindex="0"${instSort.k===k?` aria-sort="${instSort.dir>0?"ascending":"descending"}"`:""}>${n}${instSort.k===k?(instSort.dir>0?" ▲":" ▼"):""}</th>`;
-  let html=`<div class="mlegend"><span>Cash instruments listed at the end of 2025 (darker = more, relative to the other venues). Derivatives: <span class="fo">F</span> futures and <span class="fo">O</span> options traded in that asset class in 2025 (hover for contracts traded); <span class="fo nv">F</span> traded, volume not reported. Source: WFE 2025 Annual Statistics Guide unless the company panel says otherwise. Definitions differ between exchanges: compare orders of magnitude, not single units.</span></div>
+  let html=`<div class="mlegend"><span>Darker cells indicate more listed instruments. The WFE 2025 Annual Statistics Guide is the baseline. Select a venue for its dates, sources and counting methods. <span class="fo">F</span> futures and <span class="fo">O</span> options show annual trading volume on hover. A faded badge indicates that annual volume is unavailable.</span></div>
   <div class="instwrap"><table><thead><tr><th></th><th class="gh" colspan="${ICASH.length}">Listed cash instruments</th><th class="gh sep" colspan="${IDER.length}">Derivatives traded</th></tr>
   <tr>${th("name","Venue")}${ICASH.map(([k,n])=>th(k,n," num")).join("")}${IDER.map(([k,n],i)=>th("d:"+k,n,i===0?" sep":"")).join("")}</tr></thead><tbody>
-  ${rows.map(({c})=>{const t=instruments[c.id]; return `<tr><td class="co2" data-id="${esc(c.id)}" tabindex="0"><b>${esc(c.short||c.name)}</b></td>${ICASH.map(([k])=>{const v=icount(t,k); return `<td class="c"${shade(v,k)}>${v==null?'<span class="dim">—</span>':v.toLocaleString("en-US")}</td>`;}).join("")}${IDER.map(([k],i)=>`<td class="d${i===0?" sep":""}">${foPills(t.derivatives?.[k])}</td>`).join("")}</tr>`;}).join("")}
+  ${rows.map(({c})=>{const t=instruments[c.id]; return `<tr><td class="co2" data-id="${esc(c.id)}" tabindex="0"><b>${esc(c.short||c.name)}</b></td>${ICASH.map(([k])=>{const v=icount(t,k); return `<td class="c"${shade(v,k)}>${v==null?'<span class="dim">—</span>':v.toLocaleString("en-US")}</td>`;}).join("")}${IDER.map(([k],i)=>`<td class="d${i===0?" sep":""}">${foPills(t.derivatives?.[k],t.derivatives_as_of)}</td>`).join("")}</tr>`;}).join("")}
   </tbody></table></div>`;
   const miss=Object.values(cos).filter(c=>(c.segment==="exchange"||c.segment==="em_exchange")&&!instruments[c.id]);
   if(miss.length)html+=`<div class="grphead"><h4>No counts yet <span class="count">${miss.length}</span></h4><p>${miss.map(c=>esc(c.short||c.name)).join(" · ")}</p></div>`;
@@ -454,7 +462,7 @@ function instDetail(c){
   const t=instruments[c.id]; if(!t)return "";
   const cells=ICASH.filter(([k])=>icount(t,k)!=null).map(([k,n])=>{const x=t.counts[k]; return `<div><span class="label">${esc(n)}</span><div class="v">${x.count.toLocaleString("en-US")}</div>${x.note?`<div class="dim" style="font-size:11px">${esc(x.note)}</div>`:""}<div class="dim" style="font-size:11px">${esc(x.as_of||t.as_of||"")}${x.source?" · "+esc(x.source):""}</div></div>`;});
   for(const e of t.extra||[])cells.push(`<div><span class="label">${esc(e.label)}</span><div class="v">${typeof e.count==="number"?e.count.toLocaleString("en-US"):"—"}</div><div class="dim" style="font-size:11px">${esc(e.as_of||"")}${e.source?" · "+esc(e.source):""}</div></div>`);
-  const der=IDER.filter(([k])=>t.derivatives?.[k]).map(([k,n])=>`${esc(n)} ${foPills(t.derivatives[k])}`).join(" &nbsp; ");
+  const der=IDER.filter(([k])=>t.derivatives?.[k]).map(([k,n])=>`${esc(n)} ${foPills(t.derivatives[k],t.derivatives_as_of)}`).join(" &nbsp; ");
   return `<div><div class="label" style="margin-bottom:6px">Instruments traded</div>${cells.length?`<div class="igrid">${cells.join("")}</div>`:""}
     ${der?`<div class="note" style="margin-top:6px">Derivative asset classes traded: ${der}</div>`:""}
     ${t.note?`<div class="note">${esc(t.note)}</div>`:""}
